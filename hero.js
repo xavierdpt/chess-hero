@@ -1,9 +1,11 @@
 /* Chess Hero (task-chess-hero.md): a chess game told in the second person.
  *
- * pages.json, which build.py writes from chess-hero.db, holds the text by the side the reader plays: the
- * description of each position (positions[fen]), the effects of some moves from it (effects[fen][san]), and the
- * comment on each move from a position (comments[fenBefore][san]); and Stockfish's depth-25 pick of every position
- * where the reader's opponent is to move (picks[fen]). A FEN is the database's form: its first four fields.
+ * build.py writes, from chess-hero.db, one file per side the reader plays and position described, p/<side>/<id>.json
+ * (id: the first 16 hex digits of the SHA-256 of the FEN), holding all a page at that position shows: the
+ * description (position), the effects of some moves from it (effects[san]) and what says too much about them
+ * (hints[san]), the comments on the moves arriving there (arrivals[fenBefore][san]), the moves from it that lead to
+ * a page (covered), and, where the reader's opponent is to move, Stockfish's depth-25 pick (pick). A FEN is the
+ * database's form: its first four fields. A position without a file is not covered.
  *
  * A page is the side read for and the line played from the start, in the URL: #white/e4_e5_Nf3, the moves in SAN
  * without + or #. Its text is the comment on the last move and the description of the position; the start has the
@@ -12,7 +14,8 @@
  *
  * The reader plays every move, their opponent's too; on the opponent's turn they can take Stockfish's pick
  * instead. The covered moves are for the reader to find: on request, a piece with no covered move is marked red,
- * and once a piece is picked up, the squares it can go to without a page are red.
+ * and once a piece is picked up, the squares it can go to without a page are red. The hints too are shown only on
+ * request, each after its move's effect.
  *
  * The rules come from chess.js (chess.js, beside this file).
  */
@@ -23,6 +26,8 @@
   var SIDES = ['white', 'black'];
   var START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
   var STORE_COVERED = 'chesshero.covered';
+  var STORE_HINTS = 'chesshero.hints';
+  var VERSION = 2;
 
   /* ---- squares, positions and moves ---- */
 
@@ -87,49 +92,43 @@
 
   /* ---- the text ---- */
 
-  function textOf(data, side) {
-    return (data && data[side]) || { positions: {}, effects: {}, comments: {} };
+  // The name of a position's file: the first 16 hex digits of the SHA-256 of its FEN, as build.py names it.
+  // subtle is the Web Crypto digest's owner (crypto.subtle in a browser).
+  function fileId(subtle, fen) {
+    return subtle.digest('SHA-256', new TextEncoder().encode(key(fen))).then(function (digest) {
+      return Array.prototype.map.call(new Uint8Array(digest).slice(0, 8), function (b) {
+        return (b < 16 ? '0' : '') + b.toString(16);
+      }).join('');
+    });
   }
 
-  // The comment on san played from before, for side; undefined when not written.
-  function commentOn(data, side, before, san) {
-    var comments = textOf(data, side).comments[key(before)];
-    return comments ? comments[san] : undefined;
-  }
+  function filePath(side, id) { return 'p/' + side + '/' + id + '.json'; }
 
-  function described(data, side, fen) { return textOf(data, side).positions[key(fen)]; }
-
-  // The page of the game replayed, or why there is none: 'invalid' for a line that does not play, 'uncovered' for
-  // a page not written (no description, or a last move without its comment).
-  function pageOf(data, side, game) {
+  // The page of the game replayed, from its position's file (null when there is none), or why there is none:
+  // 'invalid' for a line that does not play, 'uncovered' for a page not written (no description, or a last move
+  // without its comment).
+  function pageOf(file, side, game) {
     if (game.error) return { kind: 'invalid', error: game.error };
+    if (!file || file.position === undefined) return { kind: 'uncovered' };
+    var comment = null;
+    if (game.last) {
+      var arrivals = (file.arrivals || {})[key(game.before)] || {};
+      comment = arrivals[game.last.san];
+      if (comment === undefined) return { kind: 'uncovered' };
+    }
     var fen = game.chess.fen();
-    var position = described(data, side, fen);
-    var comment = game.last ? commentOn(data, side, game.before, game.last.san) : null;
-    if (position === undefined || comment === undefined) return { kind: 'uncovered' };
-    var whiteToMove = fen.split(' ')[1] === 'w';
-    var yours = whiteToMove === (side === 'white');
+    var yours = (fen.split(' ')[1] === 'w') === (side === 'white');
     return {
-      kind: 'page', comment: comment, position: position, yours: yours,
-      effects: textOf(data, side).effects[key(fen)] || {},
-      pick: yours ? null : (data.picks || {})[key(fen)] || null
+      kind: 'page', comment: comment, position: file.position, yours: yours,
+      effects: file.effects || {}, hints: file.hints || {}, pick: yours ? null : file.pick || null
     };
   }
 
-  // Whether san from the game's position leads to a page: its comment and the next position's description.
-  function covers(data, side, chess, san) {
-    var fen = chess.fen();
-    if (commentOn(data, side, fen, san) === undefined) return false;
-    var move = chess.move(san);
-    var next = chess.fen();
-    chess.undo();
-    return !!move && described(data, side, next) !== undefined;
-  }
-
-  // The covered moves among moves, by SAN.
-  function coveredMoves(data, side, chess, moves) {
-    var covered = {};
-    moves.forEach(function (move) { if (covers(data, side, chess, move.san)) covered[move.san] = true; });
+  // The covered moves among moves, by SAN: those the file lists.
+  function coveredMoves(file, moves) {
+    var listed = {}, covered = {};
+    ((file && file.covered) || []).forEach(function (san) { listed[san] = true; });
+    moves.forEach(function (move) { if (listed[move.san]) covered[move.san] = true; });
     return covered;
   }
 
@@ -167,19 +166,33 @@
     }).join('');
   }
 
+  // The moves with a text, and their text: the effect, then, when hints are shown, the hint. A move with a hint
+  // and no effect is listed only then.
+  function effectsHtml(effects, hints, showHints) {
+    var sans = Object.keys(effects);
+    if (showHints) Object.keys(hints).forEach(function (san) { if (!(san in effects)) sans.push(san); });
+    if (!sans.length) return '';
+    sans.sort();
+    return '<dl class="effects">' + sans.map(function (san) {
+      return '<dt class="san">' + escape(san) + '</dt><dd>' + (san in effects ? paragraphs(effects[san]) : '') +
+        (showHints && san in hints ? '<div class="hint">' + paragraphs(hints[san]) + '</div>' : '') + '</dd>';
+    }).join('') + '</dl>';
+  }
+
   var api = {
     squareIndex: squareIndex, key: key, urlSan: urlSan, legalMoves: legalMoves, boardOf: boardOf,
-    parseHash: parseHash, hashOf: hashOf, replay: replay, commentOn: commentOn, pageOf: pageOf, covers: covers,
-    coveredMoves: coveredMoves, redSquares: redSquares, paragraphs: paragraphs, START: START
+    parseHash: parseHash, hashOf: hashOf, replay: replay, fileId: fileId, filePath: filePath, pageOf: pageOf,
+    coveredMoves: coveredMoves, redSquares: redSquares, paragraphs: paragraphs, effectsHtml: effectsHtml,
+    START: START, VERSION: VERSION
   };
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
 
   /* ---- the page ---- */
 
   var Chess = root.Chess;
-  var data = null, el = {};
+  var el = {}, files = {}, showing = 0;
   var side = null, line = [], game = null, page = null, moves = [], covered = {}, board = [], squares = [];
-  var origin = null, showCovered = false;
+  var origin = null, showCovered = false, showHints = false;
 
   function stored(name, fallback) {
     try {
@@ -314,14 +327,42 @@
     document.title = 'Chess Hero';
   }
 
+  // The file of side's page at fen, fetched once; null when there is none.
+  function fileOf(side, fen) {
+    var name = side + ' ' + key(fen);
+    if (!files[name]) {
+      files[name] = fileId(root.crypto.subtle, fen).then(function (id) {
+        return fetch(filePath(side, id));
+      }).then(function (response) {
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error(filePath(side, '…') + ': ' + response.status);
+        return response.json();
+      }).then(function (file) {
+        if (file && file.v !== VERSION) throw new Error('the pages were published in another version: reload');
+        return file;
+      });
+      files[name].catch(function () { delete files[name]; });
+    }
+    return files[name];
+  }
+
   function showPage() {
+    var shown = ++showing;
     el.home.hidden = true;
     el.game.hidden = false;
     origin = null;
     closePromotion();
     say('');
     game = replay(Chess, line);
-    page = pageOf(data, side, game);
+    (game.error ? Promise.resolve(null) : fileOf(side, game.chess.fen())).then(function (file) {
+      if (shown === showing) render(file);
+    }).catch(function (error) {
+      if (shown === showing) say('This page could not be read: ' + escape(error.message), 'uncovered');
+    });
+  }
+
+  function render(file) {
+    page = pageOf(file, side, game);
     var played = line.length ? line.length + (line.length === 1 ? ' move' : ' moves') : 'the start';
     document.title = 'Chess Hero · ' + (side === 'white' ? 'White' : 'Black') + ', ' + played;
     el.side.textContent = 'You are ' + (side === 'white' ? 'White' : 'Black');
@@ -339,11 +380,10 @@
       el.text.innerHTML = '<p>This position is not covered yet.</p>';
       moves = [];
     } else {
-      el.text.innerHTML = (page.comment ? '<div class="comment">' + paragraphs(page.comment) + '</div>' : '') +
-        '<div class="position">' + paragraphs(page.position) + '</div>' + effectsHtml(page.effects);
+      writeText();
       moves = legalMoves(game.chess);
     }
-    covered = page.kind === 'page' ? coveredMoves(data, side, game.chess, moves) : {};
+    covered = page.kind === 'page' ? coveredMoves(file, moves) : {};
     el.turn.textContent = page.kind !== 'page' ? '' : !moves.length ? 'The game is over.'
       : page.yours ? 'Your move.' : 'Your opponent\'s move: play it for them, or let Stockfish choose.';
     el.pick.hidden = !(page.kind === 'page' && !page.yours && page.pick && moves.length);
@@ -356,12 +396,10 @@
     }).join(' ');
   }
 
-  function effectsHtml(effects) {
-    var sans = Object.keys(effects);
-    if (!sans.length) return '';
-    return '<dl class="effects">' + sans.map(function (san) {
-      return '<dt class="san">' + escape(san) + '</dt><dd>' + paragraphs(effects[san]) + '</dd>';
-    }).join('') + '</dl>';
+  function writeText() {
+    el.text.innerHTML = (page.comment ? '<div class="comment">' + paragraphs(page.comment) + '</div>' : '') +
+      '<div class="position">' + paragraphs(page.position) + '</div>' +
+      effectsHtml(page.effects, page.hints, showHints);
   }
 
   function route() {
@@ -375,10 +413,12 @@
   function start() {
     el = {
       home: $('home'), game: $('game'), board: $('board'), text: $('text'), notice: $('notice'), side: $('side'),
-      line: $('line'), turn: $('turn'), pick: $('pick'), back: $('back'), covered: $('covered')
+      line: $('line'), turn: $('turn'), pick: $('pick'), back: $('back'), covered: $('covered'), hints: $('hints')
     };
     showCovered = !!stored(STORE_COVERED, false);
     el.covered.checked = showCovered;
+    showHints = !!stored(STORE_HINTS, false);
+    el.hints.checked = showHints;
     el.board.addEventListener('click', onBoardClick);
     el.pick.addEventListener('click', function () { if (page && page.pick) play(page.pick); });
     el.back.addEventListener('click', function () { location.hash = hashOf(side, line.slice(0, -1)); });
@@ -387,18 +427,13 @@
       store(STORE_COVERED, showCovered);
       paint();
     });
-    window.addEventListener('hashchange', route);
-    fetch('pages.json').then(function (response) {
-      if (!response.ok) throw new Error('pages.json: ' + response.status);
-      return response.json();
-    }).then(function (json) {
-      data = json;
-      route();
-    }).catch(function (error) {
-      el.home.hidden = false;
-      el.home.insertAdjacentHTML('beforeend', '<p class="notice uncovered">The pages could not be read: ' +
-        escape(error.message) + '</p>');
+    el.hints.addEventListener('change', function () {
+      showHints = el.hints.checked;
+      store(STORE_HINTS, showHints);
+      if (page && page.kind === 'page') writeText();
     });
+    window.addEventListener('hashchange', route);
+    route();
   }
 
   start();

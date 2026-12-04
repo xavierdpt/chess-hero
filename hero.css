@@ -155,6 +155,11 @@ footer {
 .effects dt { font-weight: 500; }
 .effects dd { margin: 0; }
 .effects dd p { margin: 0 0 6px; }
+/* What says too much, shown on request after the move's effect. */
+.effects .hint { border-left: 3px solid var(--amber); background: var(--amber-tint); padding: 6px 10px 1px;
+                 margin: 0 0 6px; border-radius: 0 4px 4px 0; }
+.effects .hint p::before { content: "Hint: "; font-weight: 600; color: var(--amber); }
+.effects .hint p + p::before { content: none; }
 
 .turn { margin: 0; font-weight: 500; }
 .turn:empty { display: none; }
