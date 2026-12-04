@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess Hero</title>
+<meta name="description" content="A chess game in which you are the hero: every move you make turns the page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Balthazar&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="hero.css">
+<link rel="stylesheet" href="pieces.css">
+</head>
+<body>
+
+<div class="bar"><div class="wide bar-inner">
+<a class="bar-name" href="#">Chess Hero</a>
+<span class="bar-line" id="line"></span>
+</div></div>
+
+<main class="wide">
+
+<section id="home" class="home">
+<h1>Chess Hero</h1>
+<p class="lede">A chess game in which you are the hero. Every page tells you what just happened on the board,
+what the position means for you, and what some of your moves would do. You choose every move, your
+opponent's too, and each one turns the page.</p>
+<div class="choose">
+<a class="side-choice white" href="#white">Play White</a>
+<a class="side-choice black" href="#black">Play Black</a>
+</div>
+</section>
+
+<section id="game" class="game" hidden>
+<div class="game-left">
+<div class="board" id="board"></div>
+<div class="actions">
+<button type="button" id="back">Back one move</button>
+<button type="button" class="primary" id="pick" hidden>Play Stockfish's pick</button>
+</div>
+<label class="covered"><input type="checkbox" id="covered"> Show which moves are covered: red marks a piece
+with no page to go to, or, once a piece is picked up, a square without one.</label>
+</div>
+<div class="game-right">
+<span class="side" id="side"></span>
+<div class="text" id="text"></div>
+<p class="turn" id="turn"></p>
+<div class="notice" id="notice" hidden></div>
+</div>
+</section>
+
+</main>
+
+<footer class="wide">Written by hand, position by position. New pages are added as the story grows.</footer>
+<script src="chess.js"></script>
+<script src="hero.js"></script>
+</body>
+</html>

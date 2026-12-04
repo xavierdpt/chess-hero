@@ -1,0 +1,280 @@
+/* Chess Hero: the page and the board. The piece images are in pieces.css, which the build writes. The tokens and
+   the board are find-mate's. */
+
+:root {
+  color-scheme: light;
+  --ground:      #eaf0f1;
+  --surface:     #ffffff;
+  --surface-2:   #f3f8f8;
+  --line:        #cedcdf;
+  --line-strong: #a6c0c5;
+  --ink:         #06303d;
+  --ink-soft:    #476069;
+  --ink-faint:   #7a929a;
+  --amber:       #a55f0d;
+  --amber-tint:  #f7e9d3;
+  --wood:        #8a5f3f;
+  --focus:       #0d6b86;
+  /* Right and wrong need two colours of their own, holding on both grounds. */
+  --good:        #2f8f5b;
+  --bad:         #b3453a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:      #052733;
+    --surface:     #073744;
+    --surface-2:   #0a4152;
+    --line:        #104c5f;
+    --line-strong: #1d6b81;
+    --ink:         #ebe2d1;
+    --ink-soft:    #9cb7bf;
+    --ink-faint:   #6b8d97;
+    --amber:       #e8a33d;
+    --amber-tint:  #123f4e;
+    --wood:        #b48862;
+    --focus:       #5cc2e0;
+    --good:        #63c893;
+    --bad:         #e08074;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:      #052733;
+  --surface:     #073744;
+  --surface-2:   #0a4152;
+  --line:        #104c5f;
+  --line-strong: #1d6b81;
+  --ink:         #ebe2d1;
+  --ink-soft:    #9cb7bf;
+  --ink-faint:   #6b8d97;
+  --amber:       #e8a33d;
+  --amber-tint:  #123f4e;
+  --wood:        #b48862;
+  --focus:       #5cc2e0;
+  --good:        #63c893;
+  --bad:         #e08074;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wide { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
+
+/* ---- the bar that stays ---- */
+
+.bar {
+  position: sticky; top: 0; z-index: 10;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.bar-inner {
+  display: flex; align-items: baseline; gap: 16px;
+  min-height: 52px; padding-top: 8px; padding-bottom: 8px;
+}
+.bar-name {
+  font-family: Balthazar, Georgia, "Times New Roman", serif;
+  font-size: 20px; letter-spacing: .01em;
+}
+.bar-line {
+  font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px; color: var(--amber); margin-inline-start: auto;
+  overflow-wrap: anywhere;
+}
+.bar-line:empty { display: none; }
+
+.head { padding-top: 34px; }
+h1 {
+  font-family: Balthazar, Georgia, "Times New Roman", serif;
+  font-weight: 400; font-size: 30px; margin: 0 0 8px;
+}
+.lede { font-size: 17px; color: var(--ink-soft); margin: 0 0 22px; max-width: 66ch; }
+
+footer {
+  border-top: 1px solid var(--line); padding: 28px 24px 64px;
+  font-size: 14px; color: var(--ink-faint);
+}
+
+.bar-name { color: inherit; text-decoration: none; }
+
+/* ---- the home page ---- */
+
+.home { padding: 34px 0 40px; }
+.choose { display: flex; gap: 14px; flex-wrap: wrap; }
+.side-choice {
+  font: 600 17px/1 "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  text-decoration: none; padding: 16px 28px; border-radius: 6px; border: 1px solid;
+}
+.side-choice.white { background: #f6f1e6; color: #33261a; border-color: #cdbfa6; }
+.side-choice.black { background: #16202a; color: #e7edf2; border-color: #16202a; }
+.side-choice:hover { box-shadow: 0 0 0 3px var(--amber); }
+
+/* ---- a page ---- */
+
+/* The board keeps its own colours whatever the theme, so a position always looks the same. */
+.game {
+  --sq: 58px;
+  display: grid;
+  grid-template-columns: calc(8 * var(--sq) + var(--sq) / 2) minmax(0, 1fr);
+  gap: 26px;
+  align-items: start;
+  padding: 28px 0 40px;
+}
+.game[hidden], .home[hidden] { display: none; }
+.game-left { display: flex; flex-direction: column; gap: 12px; }
+.game-right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.side {
+  align-self: flex-start;
+  font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px; border: 1px solid; border-radius: 999px; padding: 3px 10px;
+}
+.side.black { background: #16202a; color: #e7edf2; border-color: #16202a; }
+.side.white { background: #f6f1e6; color: #33261a; border-color: #cdbfa6; }
+
+.text { font-size: 17px; line-height: 1.6; max-width: 62ch; }
+.text p { margin: 0 0 12px; }
+.text .comment { font-style: italic; color: var(--ink-soft); }
+.text .comment p:last-child { margin-bottom: 18px; }
+.san { font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; font-size: .92em; font-style: normal;
+       color: var(--amber); }
+.effects { margin: 6px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line);
+           display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 15px; }
+.effects dt { font-weight: 500; }
+.effects dd { margin: 0; }
+.effects dd p { margin: 0 0 6px; }
+
+.turn { margin: 0; font-weight: 500; }
+.turn:empty { display: none; }
+.notice { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 10px 12px;
+          font-size: 14px; color: var(--ink-soft); }
+.notice.uncovered { border-color: var(--bad); }
+.notice b { color: var(--ink); }
+
+.actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.actions button {
+  font: 500 14px/1 "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  padding: 10px 16px; border-radius: 6px; border: 1px solid var(--line-strong);
+  background: var(--surface); color: var(--ink); cursor: pointer;
+}
+.actions button:hover:not(:disabled) { border-color: var(--amber); color: var(--amber); }
+.actions button:disabled { opacity: .4; cursor: default; }
+.actions button[hidden] { display: none; }
+.actions .primary { border-color: var(--amber); color: var(--amber); }
+.covered { font-size: 13px; color: var(--ink-soft); display: flex; gap: 8px; align-items: baseline; }
+
+/* ---- the board ---- */
+
+.board {
+  position: relative;
+  display: grid;
+  grid-template-columns: calc(var(--sq) / 2) repeat(8, var(--sq));
+  grid-template-rows: repeat(8, var(--sq)) calc(var(--sq) / 2);
+  background: #f0d9b5;
+  border-radius: 3px;
+  overflow: hidden;
+  user-select: none;
+}
+.sq {
+  position: relative;
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+.sq.lt { background-color: #f0d9b5; }
+.sq.dk { background-color: #b58863; }
+
+/* Coordinates sit in the half-size track, in the board's own dark brown. */
+.co {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f0d9b5;
+  color: #8a5f3f;
+  font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11px;
+}
+
+/* The move played. */
+.sq.from::after,
+.sq.to::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(245, 124, 0, .38);
+  pointer-events: none;
+}
+
+/* A piece that can be moved, and where it may go. */
+.sq.pick { cursor: pointer; }
+.sq.pick:hover { box-shadow: inset 0 0 0 3px rgba(232, 163, 61, .9); }
+.sq.origin { box-shadow: inset 0 0 0 3px #c6168d; }
+.sq.dest { cursor: pointer; }
+.sq.dest::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 30%;
+  height: 30%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(198, 22, 141, .55);
+  pointer-events: none;
+}
+/* A destination holding a piece reads as a ring, so the piece stays visible. */
+.sq.dest.occupied::before {
+  width: 92%;
+  height: 92%;
+  background: transparent;
+  box-shadow: inset 0 0 0 5px rgba(198, 22, 141, .55);
+}
+
+/* Promotion: the four pieces, drawn from the square the pawn is going to. */
+.promo {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.promo button {
+  width: var(--sq);
+  height: var(--sq);
+  border: 0;
+  padding: 0;
+  background-color: #f0d9b5;
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+.promo button:hover { background-color: #e8a33d; }
+
+/* The covered moves, when asked for: a piece with no page to go to, a square without one. */
+.sq.red { box-shadow: inset 0 0 0 3px rgba(200, 30, 30, .85); }
+.sq.dest.red::before { background: rgba(200, 30, 30, .7); }
+.sq.dest.occupied.red::before { background: transparent; box-shadow: inset 0 0 0 5px rgba(200, 30, 30, .7); }
+.sq.origin.red { box-shadow: inset 0 0 0 3px #c6168d; }
+
+@media (max-width: 1000px) {
+  .game { grid-template-columns: minmax(0, 1fr); --sq: min(44px, 10vw); }
+}
+@media (max-width: 480px) {
+  .wide { padding: 0 16px; }
+}
